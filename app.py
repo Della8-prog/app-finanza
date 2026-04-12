@@ -5,47 +5,57 @@ import numpy as np
 from sklearn.linear_model import BayesianRidge
 import plotly.graph_objects as go
 
-st.set_page_config(page_title="Analisi ETF", layout="wide")
-st.title("📈 Assistente Strategico ETF")
+st.set_page_config(page_title="Analisi ETF Professionale", layout="wide")
+st.title("📈 Analizzatore Strategico ETF")
 
-# Lista dei principali ETF mondiali
+# Sidebar per la scelta
+st.sidebar.header("Impostazioni")
+tipo_ricerca = st.sidebar.radio("Scegli modalità:", ["Lista Predefinita", "Ricerca Libera Ticker"])
+
 etf_dict = {
-    "S&P 500 (Mercato USA)": "SPY",
+    "S&P 500 (USA)": "SPY",
     "Nasdaq 100 (Tecnologia)": "QQQ",
-    "Oro (Bene Rifugio)": "GLD",
+    "Oro": "GLD",
     "Mercati Emergenti": "EEM",
-    "Obbligazionario Governativo": "TLT",
-    "Dax (Germania)": "DAX"
+    "Obbligazioni 20+Y": "TLT",
+    "Dax 40 (Germania)": "DAX"
 }
 
-scelta = st.selectbox("Seleziona l'ETF da analizzare:", list(etf_dict.keys()))
-ticker = etf_dict[scelta]
+if tipo_ricerca == "Lista Predefinita":
+    scelta = st.selectbox("Seleziona ETF:", list(etf_dict.keys()))
+    ticker = etf_dict[scelta]
+else:
+    ticker = st.text_input("Inserisci Ticker (es: VUSA.L, IWDA.AS, TSLA):", "VUSA.L").upper()
 
-if st.button(f"Analizza {scelta}"):
-    dati = yf.download(ticker, period="1y")
+if st.button(f"Analizza {ticker}"):
+    with st.spinner('Scaricando dati...'):
+        dati = yf.download(ticker, period="1y")
     
-    # Grafico Professionale
-    fig = go.Figure(data=[go.Candlestick(x=dati.index,
-                open=dati['Open'], high=dati['High'],
-                low=dati['Low'], close=dati['Close'], name='Prezzo ETF')])
-    fig.update_layout(title=f"Andamento Storico {scelta}", xaxis_rangeslider_visible=False)
-    st.plotly_chart(fig, use_container_width=True)
-
-    # Analisi Matematica (Bayesian Ridge)
-    dati["Rendimento"] = dati["Close"].pct_change()
-    dati["R1"] = dati["Rendimento"].shift(1)
-    dati["R2"] = dati["Rendimento"].shift(2)
-    dati = dati.dropna()
-
-    X = dati[["R1","R2"]].values
-    y = dati["Rendimento"].values
-
-    modello = BayesianRidge()
-    modello.fit(X[:-1], y[1:])
-    previsione = modello.predict(X[-1].reshape(1,-1))[0]
-
-    st.subheader("🎯 Valutazione Algoritmica:")
-    if previsione > 0:
-        st.success(f"PROBABILE MOMENTUM POSITIVO: Il trend attuale suggerisce forza per {scelta}.")
+    if dati.empty:
+        st.error("Ticker non trovato. Verifica il simbolo su Yahoo Finance.")
     else:
-        st.warning(f"ATTENDERE: L'algoritmo non rileva segnali di crescita immediata per {scelta}.")
+        # Grafico
+        fig = go.Figure(data=[go.Candlestick(x=dati.index,
+                    open=dati['Open'], high=dati['High'],
+                    low=dati['Low'], close=dati['Close'], name='Prezzo')])
+        fig.update_layout(title=f"Andamento {ticker}", xaxis_rangeslider_visible=False)
+        st.plotly_chart(fig, use_container_width=True)
+
+        # Calcolo Rendimenti e Previsione
+        dati["Rendimento"] = dati["Close"].pct_change()
+        dati["R1"] = dati["Rendimento"].shift(1)
+        dati["R2"] = dati["Rendimento"].shift(2)
+        dati = dati.dropna()
+
+        X = dati[["R1","R2"]].values
+        y = dati["Rendimento"].values
+
+        modello = BayesianRidge()
+        modello.fit(X[:-1], y[1:])
+        previsione = modello.predict(X[-1].reshape(1,-1))[0]
+
+        st.subheader("🎯 Valutazione Algoritmica:")
+        if previsione > 0:
+            st.success(f"PROBABILE MOMENTUM POSITIVO per {ticker}")
+        else:
+            st.warning(f"ATTENZIONE: Nessun segnale di forza rilevato per {ticker}")
