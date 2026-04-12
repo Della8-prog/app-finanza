@@ -3,59 +3,92 @@ import yfinance as yf
 import pandas as pd
 import numpy as np
 from sklearn.linear_model import BayesianRidge
-import plotly.graph_objects as go
 
-st.set_page_config(page_title="Analisi ETF Professionale", layout="wide")
-st.title("📈 Analizzatore Strategico ETF")
+st.set_page_config(page_title="ETF PRO", layout="centered")
+st.title("🚀 Assistente ETF - Versione PRO")
 
-# Sidebar per la scelta
-st.sidebar.header("Impostazioni")
-tipo_ricerca = st.sidebar.radio("Scegli modalità:", ["Lista Predefinita", "Ricerca Libera Ticker"])
+st.write("Analizza automaticamente i migliori ETF e crea una classifica.")
+
+# Lista ETF PRO
 
 etf_dict = {
-    "S&P 500 (USA)": "SPY",
-    "Nasdaq 100 (Tecnologia)": "QQQ",
-    "Oro": "GLD",
-    "Mercati Emergenti": "EEM",
-    "Obbligazioni 20+Y": "TLT",
-    "Dax 40 (Germania)": "DAX"
+"S&P 500": "SPY",
+"Nasdaq 100": "QQQ",
+"MSCI World": "IWDA.AS",
+"All Country World": "VWCE.DE",
+"Europa": "VGK",
+"Germania DAX": "EXS1.DE",
+"Italia FTSE MIB": "EWI",
+"Emergenti": "EEM",
+"Cina": "MCHI",
+"India": "INDA",
+"Giappone": "EWJ",
+"Small Cap USA": "IWM",
+"Dividend": "VYM",
+"Growth": "VUG",
+"Value": "VTV",
+"Oro": "GLD",
+"Argento": "SLV",
+"Obbligazioni": "AGG",
+"Bond Lunghi": "TLT",
+"Immobiliare": "VNQ"
 }
 
-if tipo_ricerca == "Lista Predefinita":
-    scelta = st.selectbox("Seleziona ETF:", list(etf_dict.keys()))
-    ticker = etf_dict[scelta]
-else:
-    ticker = st.text_input("Inserisci Ticker (es: VUSA.L, IWDA.AS, TSLA):", "VUSA.L").upper()
+if st.button("📊 ANALIZZA TUTTO (CLASSIFICA)"):
 
-if st.button(f"Analizza {ticker}"):
-    with st.spinner('Scaricando dati...'):
-        dati = yf.download(ticker, period="1y")
-    
-    if dati.empty:
-        st.error("Ticker non trovato. Verifica il simbolo su Yahoo Finance.")
-    else:
-        # Grafico
-        fig = go.Figure(data=[go.Candlestick(x=dati.index,
-                    open=dati['Open'], high=dati['High'],
-                    low=dati['Low'], close=dati['Close'], name='Prezzo')])
-        fig.update_layout(title=f"Andamento {ticker}", xaxis_rangeslider_visible=False)
-        st.plotly_chart(fig, use_container_width=True)
+```
+risultati = []
 
-        # Calcolo Rendimenti e Previsione
+progress = st.progress(0)
+totale = len(etf_dict)
+
+for i, (nome, ticker) in enumerate(etf_dict.items()):
+    try:
+        dati = yf.download(ticker, period="1y", progress=False)
+
+        if dati.empty or len(dati) < 50:
+            continue
+
         dati["Rendimento"] = dati["Close"].pct_change()
         dati["R1"] = dati["Rendimento"].shift(1)
         dati["R2"] = dati["Rendimento"].shift(2)
+        dati["R3"] = dati["Rendimento"].shift(3)
+        dati["R4"] = dati["Rendimento"].shift(4)
+        dati["Media5"] = dati["Close"].rolling(5).mean()
+        dati["Media20"] = dati["Close"].rolling(20).mean()
+
         dati = dati.dropna()
 
-        X = dati[["R1","R2"]].values
+        X = dati[["R1","R2","R3","R4","Media5","Media20"]].values
         y = dati["Rendimento"].values
 
         modello = BayesianRidge()
         modello.fit(X[:-1], y[1:])
+
         previsione = modello.predict(X[-1].reshape(1,-1))[0]
 
-        st.subheader("🎯 Valutazione Algoritmica:")
-        if previsione > 0:
-            st.success(f"PROBABILE MOMENTUM POSITIVO per {ticker}")
+        risultati.append((nome, ticker, previsione))
+
+    except:
+        continue
+
+    progress.progress((i + 1) / totale)
+
+if len(risultati) == 0:
+    st.error("Errore nel recupero dati.")
+else:
+    # Ordina dal migliore al peggiore
+    risultati.sort(key=lambda x: x[2], reverse=True)
+
+    st.divider()
+    st.subheader("🏆 CLASSIFICA ETF")
+
+    for nome, ticker, score in risultati:
+        if score > 0.002:
+            st.success(f"🟢 {nome} ({ticker}) → Forte positivo")
+        elif score > 0:
+            st.warning(f"🟡 {nome} ({ticker}) → Debole positivo")
         else:
-            st.warning(f"ATTENZIONE: Nessun segnale di forza rilevato per {ticker}")
+            st.error(f"🔴 {nome} ({ticker}) → Negativo")
+
+    st.caption("Classifica basata su modello matematico e dati ultimo anno.")
