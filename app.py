@@ -5,11 +5,9 @@ import numpy as np
 from sklearn.linear_model import BayesianRidge
 
 st.set_page_config(page_title="ETF PRO", layout="centered")
-st.title("🚀 Assistente ETF - Versione PRO")
+st.title("🚀 Assistente ETF PRO")
 
-st.write("Analizza automaticamente i migliori ETF e crea una classifica.")
-
-# Lista ETF PRO
+st.write("Classifica automatica ETF con modello matematico")
 
 etf_dict = {
 "S&P 500": "SPY",
@@ -17,8 +15,8 @@ etf_dict = {
 "MSCI World": "IWDA.AS",
 "All Country World": "VWCE.DE",
 "Europa": "VGK",
-"Germania DAX": "EXS1.DE",
-"Italia FTSE MIB": "EWI",
+"DAX": "EXS1.DE",
+"Italia": "EWI",
 "Emergenti": "EEM",
 "Cina": "MCHI",
 "India": "INDA",
@@ -34,19 +32,18 @@ etf_dict = {
 "Immobiliare": "VNQ"
 }
 
-if st.button("📊 ANALIZZA TUTTO (CLASSIFICA)"):
+if st.button("📊 ANALIZZA TUTTI ETF"):
 
 ```
 risultati = []
-
 progress = st.progress(0)
-totale = len(etf_dict)
 
 for i, (nome, ticker) in enumerate(etf_dict.items()):
+
     try:
         dati = yf.download(ticker, period="1y", progress=False)
 
-        if dati.empty or len(dati) < 50:
+        if dati is None or dati.empty or len(dati) < 60:
             continue
 
         dati["Rendimento"] = dati["Close"].pct_change()
@@ -58,6 +55,9 @@ for i, (nome, ticker) in enumerate(etf_dict.items()):
         dati["Media20"] = dati["Close"].rolling(20).mean()
 
         dati = dati.dropna()
+
+        if len(dati) < 60:
+            continue
 
         X = dati[["R1","R2","R3","R4","Media5","Media20"]].values
         y = dati["Rendimento"].values
@@ -72,18 +72,18 @@ for i, (nome, ticker) in enumerate(etf_dict.items()):
     except:
         continue
 
-    progress.progress((i + 1) / totale)
+    progress.progress((i + 1) / len(etf_dict))
 
 if len(risultati) == 0:
-    st.error("Errore nel recupero dati.")
+    st.error("Nessun dato disponibile")
 else:
-    # Ordina dal migliore al peggiore
     risultati.sort(key=lambda x: x[2], reverse=True)
 
     st.divider()
     st.subheader("🏆 CLASSIFICA ETF")
 
     for nome, ticker, score in risultati:
+
         if score > 0.002:
             st.success(f"🟢 {nome} ({ticker}) → Forte positivo")
         elif score > 0:
@@ -91,4 +91,5 @@ else:
         else:
             st.error(f"🔴 {nome} ({ticker}) → Negativo")
 
-    st.caption("Classifica basata su modello matematico e dati ultimo anno.")
+    st.caption("Analisi basata su dati storici - non è consulenza finanziaria")
+```
