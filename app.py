@@ -30,6 +30,22 @@ etf_dict = {
     "Tecnologia — iShares S&P 500 Information Technology Sector UCITS ETF\nISIN: IE00B3WJKG14 | Borsa: Milano (MTA)": "IUIT.L",
 }
 
+# ETF più acquistato — dati fissi aggiornati manualmente (fonte: Borsa Italiana / JustETF)
+ETF_PIU_ACQUISTATO = {
+    "nome": "MSCI World — iShares Core MSCI World UCITS ETF",
+    "isin": "IE00B4L5Y983",
+    "borsa": "Milano (MTA)",
+    "ticker": "IWDA.AS",
+    "aum": "~60 miliardi di euro",
+    "perche": [
+        "✅ È il più diversificato: investe in oltre 1.500 aziende di 23 paesi sviluppati",
+        "✅ Costo bassissimo: TER (spese annue) solo 0,20%",
+        "✅ Accumulazione automatica: reinveste i dividendi senza tasse immediate",
+        "✅ Molto liquido: facile da comprare e vendere su qualsiasi broker italiano",
+        "✅ Ideale per chi inizia: un solo ETF copre tutto il mondo sviluppato",
+    ]
+}
+
 if st.button("📊 ANALIZZA TUTTO E CREA CLASSIFICA"):
     risultati = []
     barra_progresso = st.progress(0)
@@ -38,28 +54,26 @@ if st.button("📊 ANALIZZA TUTTO E CREA CLASSIFICA"):
     with st.spinner("Analisi in corso..."):
         for i, (nome_completo, ticker) in enumerate(etf_dict.items()):
             try:
-                # 1. Scarica i dati
                 dati_raw = yf.download(ticker, period="1y", progress=False)
                 
                 if dati_raw.empty or len(dati_raw) < 50:
                     barra_progresso.progress((i + 1) / totale)
                     continue
-                
-                # 2. Setup DataFrame per evitare copy-warning
+
                 dati = dati_raw.copy()
                 
-                # Gestione per nuove versioni yfinance (MultiIndex)
+                # Gestione MultiIndex yfinance
                 if isinstance(dati.columns, pd.MultiIndex):
                     close_col = dati["Close"].squeeze()
                 else:
                     close_col = dati["Close"]
 
-                # 3. Rendimento annuo reale con estrazione sicura del float
+                # Rendimento annuo reale
                 prezzo_inizio = float(close_col.iloc[0].item() if hasattr(close_col.iloc[0], 'item') else close_col.iloc[0])
                 prezzo_fine = float(close_col.iloc[-1].item() if hasattr(close_col.iloc[-1], 'item') else close_col.iloc[-1])
                 rendimento_annuo = ((prezzo_fine - prezzo_inizio) / prezzo_inizio) * 100
 
-                # 4. Modello IA e calcoli
+                # Modello IA per previsione breve termine
                 dati["Rendimento"] = close_col.pct_change()
                 dati["R1"] = dati["Rendimento"].shift(1)
                 dati["R2"] = dati["Rendimento"].shift(2)
@@ -124,6 +138,19 @@ if st.button("📊 ANALIZZA TUTTO E CREA CLASSIFICA"):
 {dettagli}\n
 📈 Rendimento ultimo anno: **{rend:+.1f}%**\n
 🤖 {segnale}""")
+
+        # --- SEZIONE ETF PIÙ ACQUISTATO ---
+        st.divider()
+        st.subheader("🏅 ETF più acquistato del momento")
+
+        e = ETF_PIU_ACQUISTATO
+        st.info(f"""**{e['nome']}**\n
+ISIN: {e['isin']} | Borsa: {e['borsa']}\n
+💰 Patrimonio gestito: {e['aum']}""")
+
+        st.markdown("**Perché è il più acquistato?**")
+        for motivo in e["perche"]:
+            st.markdown(f"- {motivo}")
 
         st.divider()
         st.caption("⚠️ Questo strumento è solo informativo e non costituisce consulenza finanziaria. Investi sempre con consapevolezza.")
