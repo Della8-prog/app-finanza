@@ -59,7 +59,7 @@ etf_dict = {
     "MSCI All World — Vanguard FTSE All-World UCITS ETF\nISIN: IE00B3RBWM25 | Borsa: Milano (MTA)": "VWCE.DE",
     "Europa — iShares Core MSCI Europe UCITS ETF\nISIN: IE00B4K48X80 | Borsa: Milano (MTA)": "IMEU.AS",
     "Germania DAX — iShares Core DAX UCITS ETF\nISIN: DE0005933931 | Borsa: Francoforte (XETRA)": "EXS1.DE",
-    "Italia FTSE MIB — Lyxor FTSE MIB UCITS ETF\nISIN: FR0010010827 | Borsa: Milano (MTA)": "EWI",
+    "Italia FTSE MIB — Lyxor FTSE MIB UCITS ETF\nISIN: FR0010010827 | Borsa: Milano (MTA)": "EWI.MI",
     "Mercati Emergenti — iShares Core MSCI EM IMI UCITS ETF\nISIN: IE00BKM4GZ66 | Borsa: Milano (MTA)": "EIMI.AS",
     "Cina — iShares MSCI China UCITS ETF\nISIN: IE00BJ38CT90 | Borsa: Milano (MTA)": "CNEW.AS",
     "India — iShares MSCI India UCITS ETF\nISIN: IE00BZCQB185 | Borsa: Londra (LSE)": "NDIA.L",
@@ -97,25 +97,35 @@ if st.button("📊 ANALIZZA TUTTO E CREA CLASSIFICA"):
     with st.spinner("Analisi in corso..."):
         for i, (nome_completo, ticker) in enumerate(etf_dict.items()):
             try:
-                dati = yf.download(ticker, period="1y", progress=False)
-                if dati.empty or len(dati) < 50:
+                dati_raw = yf.download(ticker, period="1y", progress=False)
+                
+                if dati_raw.empty or len(dati_raw) < 50:
                     barra_progresso.progress((i + 1) / totale)
                     continue
 
+                dati = dati_raw.copy()
+                
+                # Gestione per nuove versioni yfinance (MultiIndex)
+                if isinstance(dati.columns, pd.MultiIndex):
+                    close_col = dati["Close"].squeeze()
+                else:
+                    close_col = dati["Close"]
+
                 # Rendimento annuo reale
-                prezzo_inizio = float(dati["Close"].iloc[0])
-                prezzo_fine = float(dati["Close"].iloc[-1])
+                prezzo_inizio = float(close_col.iloc[0].item() if hasattr(close_col.iloc[0], 'item') else close_col.iloc[0])
+                prezzo_fine = float(close_col.iloc[-1].item() if hasattr(close_col.iloc[-1], 'item') else close_col.iloc[-1])
                 rendimento_annuo = ((prezzo_fine - prezzo_inizio) / prezzo_inizio) * 100
 
                 # Modello IA per previsione breve termine
-                dati["Rendimento"] = dati["Close"].pct_change()
+                dati["Rendimento"] = close_col.pct_change()
                 dati["R1"] = dati["Rendimento"].shift(1)
                 dati["R2"] = dati["Rendimento"].shift(2)
                 dati["R3"] = dati["Rendimento"].shift(3)
                 dati["R4"] = dati["Rendimento"].shift(4)
-                dati["Media5"] = dati["Close"].rolling(5).mean()
-                dati["Media20"] = dati["Close"].rolling(20).mean()
-                dati = dati.dropna()
+                dati["Media5"] = close_col.rolling(5).mean()
+                dati["Media20"] = close_col.rolling(20).mean()
+                
+                dati.dropna(inplace=True)
 
                 if len(dati) < 10:
                     barra_progresso.progress((i + 1) / totale)
@@ -123,6 +133,7 @@ if st.button("📊 ANALIZZA TUTTO E CREA CLASSIFICA"):
 
                 X = dati[["R1", "R2", "R3", "R4", "Media5", "Media20"]].values
                 y = dati["Rendimento"].values
+                
                 modello = BayesianRidge()
                 modello.fit(X[:-1], y[1:])
                 previsione = float(modello.predict(X[-1].reshape(1, -1))[0])
@@ -166,9 +177,9 @@ if st.button("📊 ANALIZZA TUTTO E CREA CLASSIFICA"):
                 segnale = "🔴 Segnale negativo"
                 fn = st.error
 
-            fn(f"""**{titolo}**
-{dettagli}
-📈 Rendimento ultimo anno: **{rend:+.1f}%**
+            fn(f"""**{titolo}**\n
+{dettagli}\n
+📈 Rendimento ultimo anno: **{rend:+.1f}%**\n
 🤖 {segnale}""")
 
         # --- SEZIONE ETF PIÙ ACQUISTATO ---
@@ -176,8 +187,8 @@ if st.button("📊 ANALIZZA TUTTO E CREA CLASSIFICA"):
         st.subheader("🏅 ETF più acquistato del momento")
 
         e = ETF_PIU_ACQUISTATO
-        st.info(f"""**{e['nome']}**
-ISIN: {e['isin']} | Borsa: {e['borsa']}
+        st.info(f"""**{e['nome']}**\n
+ISIN: {e['isin']} | Borsa: {e['borsa']}\n
 💰 Patrimonio gestito: {e['aum']}""")
 
         st.markdown("**Perché è il più acquistato?**")
