@@ -6,31 +6,28 @@ from sklearn.linear_model import BayesianRidge
 
 st.set_page_config(page_title="ETF PRO", layout="centered")
 st.title("🚀 Assistente ETF - Versione PRO")
+st.write("Analizza i migliori ETF per ogni categoria e crea una classifica con dettagli completi.")
 
-st.write("Analizza automaticamente i migliori ETF e crea una classifica.")
-
-# Lista ETF PRO
+# Un solo ETF per categoria - il più popolare e liquido con ISIN preciso
 etf_dict = {
-    "S&P 500": "SPY",
-    "Nasdaq 100": "QQQ",
-    "MSCI World": "IWDA.AS",
-    "All Country World": "VWCE.DE",
-    "Europa": "VGK",
-    "Germania DAX": "EXS1.DE",
-    "Italia FTSE MIB": "EWI",
-    "Emergenti": "EEM",
-    "Cina": "MCHI",
-    "India": "INDA",
-    "Giappone": "EWJ",
-    "Small Cap USA": "IWM",
-    "Dividend": "VYM",
-    "Growth": "VUG",
-    "Value": "VTV",
-    "Oro": "GLD",
-    "Argento": "SLV",
-    "Obbligazioni": "AGG",
-    "Bond Lunghi": "TLT",
-    "Immobiliare": "VNQ"
+    "S&P 500 — iShares Core S&P 500 UCITS ETF\nISIN: IE00B5BMR087 | Borsa: Milano (MTA)": "CSPX.L",
+    "Nasdaq 100 — Invesco EQQQ Nasdaq-100 UCITS ETF\nISIN: IE0032077012 | Borsa: Milano (MTA)": "EQQQ.L",
+    "MSCI World — iShares Core MSCI World UCITS ETF\nISIN: IE00B4L5Y983 | Borsa: Milano (MTA)": "IWDA.AS",
+    "MSCI All World — Vanguard FTSE All-World UCITS ETF\nISIN: IE00B3RBWM25 | Borsa: Milano (MTA)": "VWCE.DE",
+    "Europa — iShares Core MSCI Europe UCITS ETF\nISIN: IE00B4K48X80 | Borsa: Milano (MTA)": "IMEU.AS",
+    "Germania DAX — iShares Core DAX UCITS ETF\nISIN: DE0005933931 | Borsa: Francoforte (XETRA)": "EXS1.DE",
+    "Italia FTSE MIB — Lyxor FTSE MIB UCITS ETF\nISIN: FR0010010827 | Borsa: Milano (MTA)": "EWI.MI",
+    "Mercati Emergenti — iShares Core MSCI EM IMI UCITS ETF\nISIN: IE00BKM4GZ66 | Borsa: Milano (MTA)": "EIMI.AS",
+    "Cina — iShares MSCI China UCITS ETF\nISIN: IE00BJ38CT90 | Borsa: Milano (MTA)": "CNEW.AS",
+    "India — iShares MSCI India UCITS ETF\nISIN: IE00BZCQB185 | Borsa: Londra (LSE)": "NDIA.L",
+    "Giappone — iShares Core MSCI Japan IMI UCITS ETF\nISIN: IE00B4L5YX21 | Borsa: Milano (MTA)": "IJPA.AS",
+    "Small Cap USA — iShares MSCI USA Small Cap UCITS ETF\nISIN: IE00B3VWM098 | Borsa: Milano (MTA)": "IUSS.AS",
+    "Dividendi — Vanguard FTSE All-World High Dividend UCITS ETF\nISIN: IE00B8GKDB10 | Borsa: Milano (MTA)": "VHYL.AS",
+    "Oro — iShares Physical Gold ETC\nISIN: IE00B4ND3602 | Borsa: Milano (MTA)": "IGLN.AS",
+    "Obbligazioni — iShares Core Global Aggregate Bond UCITS ETF\nISIN: IE00B3F81409 | Borsa: Milano (MTA)": "AGGG.AS",
+    "Immobiliare — iShares Developed Markets Property Yield UCITS ETF\nISIN: IE00B1FZS350 | Borsa: Milano (MTA)": "IWDP.AS",
+    "Energia Pulita — iShares Global Clean Energy UCITS ETF\nISIN: IE00B1XNHC34 | Borsa: Milano (MTA)": "INRG.AS",
+    "Tecnologia — iShares S&P 500 Information Technology Sector UCITS ETF\nISIN: IE00B3WJKG14 | Borsa: Milano (MTA)": "IUIT.L",
 }
 
 if st.button("📊 ANALIZZA TUTTO E CREA CLASSIFICA"):
@@ -38,61 +35,95 @@ if st.button("📊 ANALIZZA TUTTO E CREA CLASSIFICA"):
     barra_progresso = st.progress(0)
     totale = len(etf_dict)
 
-    with st.spinner("Calcolo IA su tutti gli ETF in corso (potrebbe volerci un minuto)..."):
-        for i, (nome, ticker) in enumerate(etf_dict.items()):
+    with st.spinner("Analisi in corso..."):
+        for i, (nome_completo, ticker) in enumerate(etf_dict.items()):
             try:
-                dati = yf.download(ticker, period="1y", progress=False)
-
-                if dati.empty or len(dati) < 50:
+                # 1. Scarica i dati
+                dati_raw = yf.download(ticker, period="1y", progress=False)
+                
+                if dati_raw.empty or len(dati_raw) < 50:
+                    barra_progresso.progress((i + 1) / totale)
                     continue
+                
+                # 2. Setup DataFrame per evitare copy-warning
+                dati = dati_raw.copy()
+                
+                # Gestione per nuove versioni yfinance (MultiIndex)
+                if isinstance(dati.columns, pd.MultiIndex):
+                    close_col = dati["Close"].squeeze()
+                else:
+                    close_col = dati["Close"]
 
-                dati["Rendimento"] = dati["Close"].pct_change()
+                # 3. Rendimento annuo reale con estrazione sicura del float
+                prezzo_inizio = float(close_col.iloc[0].item() if hasattr(close_col.iloc[0], 'item') else close_col.iloc[0])
+                prezzo_fine = float(close_col.iloc[-1].item() if hasattr(close_col.iloc[-1], 'item') else close_col.iloc[-1])
+                rendimento_annuo = ((prezzo_fine - prezzo_inizio) / prezzo_inizio) * 100
+
+                # 4. Modello IA e calcoli
+                dati["Rendimento"] = close_col.pct_change()
                 dati["R1"] = dati["Rendimento"].shift(1)
                 dati["R2"] = dati["Rendimento"].shift(2)
                 dati["R3"] = dati["Rendimento"].shift(3)
                 dati["R4"] = dati["Rendimento"].shift(4)
-                dati["Media5"] = dati["Close"].rolling(5).mean()
-                dati["Media20"] = dati["Close"].rolling(20).mean()
-
-                dati = dati.dropna()
+                dati["Media5"] = close_col.rolling(5).mean()
+                dati["Media20"] = close_col.rolling(20).mean()
                 
+                dati.dropna(inplace=True)
+
                 if len(dati) < 10:
+                    barra_progresso.progress((i + 1) / totale)
                     continue
 
-                X = dati[["R1","R2","R3","R4","Media5","Media20"]].values
+                X = dati[["R1", "R2", "R3", "R4", "Media5", "Media20"]].values
                 y = dati["Rendimento"].values
-
+                
                 modello = BayesianRidge()
                 modello.fit(X[:-1], y[1:])
+                previsione = float(modello.predict(X[-1].reshape(1, -1))[0])
 
-                previsione = modello.predict(X[-1].reshape(1,-1))[0]
-                
-                if isinstance(previsione, pd.Series):
-                    previsione = previsione.iloc[0]
-
-                risultati.append((nome, ticker, float(previsione)))
+                risultati.append({
+                    "nome": nome_completo,
+                    "ticker": ticker,
+                    "rendimento_annuo": rendimento_annuo,
+                    "previsione": previsione
+                })
 
             except Exception:
                 pass
-            
-            # Aggiornamento barra di caricamento visiva
+
             barra_progresso.progress((i + 1) / totale)
 
     if len(risultati) == 0:
-        st.error("Errore nel recupero dei dati dai server.")
+        st.error("Errore nel recupero dei dati. Riprova tra qualche secondo.")
     else:
-        # Ordina la classifica dal valore più alto al più basso
-        risultati.sort(key=lambda x: x[2], reverse=True)
+        risultati.sort(key=lambda x: x["previsione"], reverse=True)
 
         st.divider()
         st.subheader("🏆 CLASSIFICA ETF")
+        st.caption("Ordinata per previsione breve termine del modello IA")
 
-        for nome, ticker, score in risultati:
-            if score > 0.002:
-                st.success(f"🟢 **{nome}** ({ticker}) → Forte positivo")
-            elif score > 0:
-                st.warning(f"🟡 **{nome}** ({ticker}) → Debole positivo")
+        for r in risultati:
+            nome_lines = r["nome"].split("\n")
+            titolo = nome_lines[0]
+            dettagli = nome_lines[1] if len(nome_lines) > 1 else ""
+
+            rend = r["rendimento_annuo"]
+            prev = r["previsione"]
+
+            if prev > 0.002:
+                segnale = "🟢 Segnale positivo"
+                fn = st.success
+            elif prev > 0:
+                segnale = "🟡 Segnale debole"
+                fn = st.warning
             else:
-                st.error(f"🔴 **{nome}** ({ticker}) → Negativo")
+                segnale = "🔴 Segnale negativo"
+                fn = st.error
 
-        st.caption("Classifica basata sul modello matematico e dati dell'ultimo anno.")
+            fn(f"""**{titolo}**\n
+{dettagli}\n
+📈 Rendimento ultimo anno: **{rend:+.1f}%**\n
+🤖 {segnale}""")
+
+        st.divider()
+        st.caption("⚠️ Questo strumento è solo informativo e non costituisce consulenza finanziaria. Investi sempre con consapevolezza.")
