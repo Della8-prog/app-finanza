@@ -31,7 +31,9 @@ dati macroeconomici e **non è una consulenza finanziaria**.
 ⚠️ *Investi sempre con consapevolezza e consulta un professionista per decisioni importanti.*
     """)
 
-# Un solo ETF per categoria - il più popolare e liquido con ISIN preciso
+# Un solo ETF per categoria - il più popolare e liquido con ISIN preciso.
+# I ticker sono quelli Yahoo Finance: per alcuni ETF la quotazione usata per i
+# dati è Londra/Francoforte anche se l'ISIN è quotato anche a Milano.
 etf_dict = {
     "S&P 500 — iShares Core S&P 500 UCITS ETF\nISIN: IE00B5BMR087 | Borsa: Milano (MTA)": "CSPX.L",
     "Nasdaq 100 — Invesco EQQQ Nasdaq-100 UCITS ETF\nISIN: IE0032077012 | Borsa: Milano (MTA)": "EQQQ.L",
@@ -39,17 +41,17 @@ etf_dict = {
     "MSCI All World — Vanguard FTSE All-World UCITS ETF\nISIN: IE00B3RBWM25 | Borsa: Milano (MTA)": "VWCE.DE",
     "Europa — iShares Core MSCI Europe UCITS ETF\nISIN: IE00B4K48X80 | Borsa: Milano (MTA)": "IMEU.AS",
     "Germania DAX — iShares Core DAX UCITS ETF\nISIN: DE0005933931 | Borsa: Francoforte (XETRA)": "EXS1.DE",
-    "Italia FTSE MIB — Lyxor FTSE MIB UCITS ETF\nISIN: FR0010010827 | Borsa: Milano (MTA)": "EWI.MI",
-    "Mercati Emergenti — iShares Core MSCI EM IMI UCITS ETF\nISIN: IE00BKM4GZ66 | Borsa: Milano (MTA)": "EIMI.AS",
-    "Cina — iShares MSCI China UCITS ETF\nISIN: IE00BJ38CT90 | Borsa: Milano (MTA)": "CNEW.AS",
+    "Italia FTSE MIB — Lyxor FTSE MIB UCITS ETF\nISIN: FR0010010827 | Borsa: Milano (MTA)": "ETFMIB.MI",
+    "Mercati Emergenti — iShares Core MSCI EM IMI UCITS ETF\nISIN: IE00BKM4GZ66 | Borsa: Milano (MTA)": "EIMI.L",
+    "Cina — iShares MSCI China UCITS ETF\nISIN: IE00BJ38CT90 | Borsa: Milano (MTA)": "CNEW.L",
     "India — iShares MSCI India UCITS ETF\nISIN: IE00BZCQB185 | Borsa: Londra (LSE)": "NDIA.L",
     "Giappone — iShares Core MSCI Japan IMI UCITS ETF\nISIN: IE00B4L5YX21 | Borsa: Milano (MTA)": "IJPA.AS",
-    "Small Cap USA — iShares MSCI USA Small Cap UCITS ETF\nISIN: IE00B3VWM098 | Borsa: Milano (MTA)": "IUSS.AS",
+    "Small Cap USA — iShares MSCI USA Small Cap UCITS ETF\nISIN: IE00B3VWM098 | Borsa: Milano (MTA)": "CSUSS.MI",
     "Dividendi — Vanguard FTSE All-World High Dividend UCITS ETF\nISIN: IE00B8GKDB10 | Borsa: Milano (MTA)": "VHYL.AS",
-    "Oro — iShares Physical Gold ETC\nISIN: IE00B4ND3602 | Borsa: Milano (MTA)": "IGLN.AS",
-    "Obbligazioni — iShares Core Global Aggregate Bond UCITS ETF\nISIN: IE00B3F81409 | Borsa: Milano (MTA)": "AGGG.AS",
+    "Oro — iShares Physical Gold ETC\nISIN: IE00B4ND3602 | Borsa: Milano (MTA)": "IGLN.L",
+    "Obbligazioni — iShares Core Global Aggregate Bond UCITS ETF\nISIN: IE00B3F81409 | Borsa: Milano (MTA)": "AGGG.L",
     "Immobiliare — iShares Developed Markets Property Yield UCITS ETF\nISIN: IE00B1FZS350 | Borsa: Milano (MTA)": "IWDP.AS",
-    "Energia Pulita — iShares Global Clean Energy UCITS ETF\nISIN: IE00B1XNHC34 | Borsa: Milano (MTA)": "INRG.AS",
+    "Energia Pulita — iShares Global Clean Energy UCITS ETF\nISIN: IE00B1XNHC34 | Borsa: Milano (MTA)": "INRG.L",
     "Tecnologia — iShares S&P 500 Information Technology Sector UCITS ETF\nISIN: IE00B3WJKG14 | Borsa: Milano (MTA)": "IUIT.L",
 }
 
