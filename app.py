@@ -1,52 +1,32 @@
+import pandas as pd
 import streamlit as st
 import yfinance as yf
-import pandas as pd
-import numpy as np
-from sklearn.linear_model import BayesianRidge
+
+from etf_logic import analyze_close
 
 st.set_page_config(page_title="ETF PRO", layout="centered")
 st.title("🚀 Assistente ETF - Versione PRO")
 st.write("Analizza i migliori ETF per ogni categoria e crea una classifica con dettagli completi.")
 
-# --- SEZIONE COME FUNZIONA ---
 with st.expander("ℹ️ Come funziona questa analisi? (leggi prima di usare)"):
     st.markdown("""
 **Cosa analizza il modello?**
 
-Questo strumento scarica i dati reali di borsa degli ultimi 12 mesi per ogni ETF e applica un modello matematico chiamato **Bayesian Ridge** per stimare la direzione del prezzo nel breve termine.
+Questo strumento scarica i dati reali di borsa degli ultimi 12 mesi per ogni ETF
+e applica un modello matematico chiamato **Bayesian Ridge** per stimare la
+direzione del prezzo nel breve termine.
 
----
+**Su cosa si basa?** Rendimenti degli ultimi giorni, distanza del prezzo dalle
+medie mobili a 5 e 20 giorni e volatilità recente. Sono tutte grandezze
+relative, confrontabili tra ETF con prezzi diversi.
 
-**Su cosa si basa?**
+**Quanto è affidabile?** Per ogni ETF mostriamo anche un **backtest**: il
+modello viene addestrato sul primo 70% dei dati e valutato sul restante 30%,
+mai visto prima. Se la sua accuratezza non supera quella del riferimento
+banale mostrato accanto, il segnale va considerato debole.
 
-Il modello analizza per ogni ETF:
-- 📊 I rendimenti giornalieri degli ultimi 4 giorni
-- 📈 La media mobile a 5 giorni (trend di breve periodo)
-- 📉 La media mobile a 20 giorni (trend di medio periodo)
-
-Combinando questi dati, il modello stima se il prezzo tende a salire o scendere nei prossimi giorni.
-
----
-
-**Cosa significa ogni segnale?**
-
-🟢 **Segnale positivo** — Il modello prevede una tendenza al rialzo nel breve termine. L'ETF ha mostrato momentum positivo negli ultimi giorni.
-
-🟡 **Segnale debole** — Il modello prevede una leggera tendenza positiva ma con poca forza. Il mercato è incerto o in laterale.
-
-🔴 **Segnale negativo** — Il modello prevede una tendenza al ribasso nel breve termine. L'ETF ha mostrato momentum negativo negli ultimi giorni.
-
----
-
-**Cosa NON fa questo strumento:**
-
-- ❌ Non prevede il futuro con certezza
-- ❌ Non considera notizie, eventi geopolitici o dati macroeconomici
-- ❌ Non è una consulenza finanziaria
-
-**Il segnale è utile per capire la tendenza recente, non per decidere da solo se comprare o vendere.**
-
----
+**Cosa NON fa:** non prevede il futuro con certezza, non considera notizie o
+dati macroeconomici e **non è una consulenza finanziaria**.
 
 ⚠️ *Investi sempre con consapevolezza e consulta un professionista per decisioni importanti.*
     """)
@@ -73,125 +53,99 @@ etf_dict = {
     "Tecnologia — iShares S&P 500 Information Technology Sector UCITS ETF\nISIN: IE00B3WJKG14 | Borsa: Milano (MTA)": "IUIT.L",
 }
 
-# ETF più acquistato — dati fissi aggiornati manualmente (fonte: Borsa Italiana / JustETF)
-ETF_PIU_ACQUISTATO = {
+# ETF in evidenza: dati inseriti manualmente, da verificare periodicamente
+# (fonte: Borsa Italiana / JustETF). Non è una classifica di vendite in tempo reale.
+ETF_IN_EVIDENZA = {
     "nome": "MSCI World — iShares Core MSCI World UCITS ETF",
     "isin": "IE00B4L5Y983",
     "borsa": "Milano (MTA)",
-    "ticker": "IWDA.AS",
-    "aum": "~60 miliardi di euro",
+    "aum": "~60 miliardi di euro (dato manuale, da verificare)",
     "perche": [
         "✅ È il più diversificato: investe in oltre 1.500 aziende di 23 paesi sviluppati",
         "✅ Costo bassissimo: TER (spese annue) solo 0,20%",
         "✅ Accumulazione automatica: reinveste i dividendi senza tasse immediate",
         "✅ Molto liquido: facile da comprare e vendere su qualsiasi broker italiano",
         "✅ Ideale per chi inizia: un solo ETF copre tutto il mondo sviluppato",
-    ]
+    ],
 }
 
+
+@st.cache_data(ttl=3600, show_spinner=False)
+def download_close(ticker: str) -> pd.Series:
+    """Scarica un anno di chiusure; i risultati restano in cache un'ora."""
+    data = yf.download(ticker, period="1y", progress=False, auto_adjust=True)
+    if data.empty:
+        raise ValueError("nessun dato restituito da Yahoo Finance")
+    close = data["Close"]
+    if isinstance(close, pd.DataFrame):  # nuove versioni yfinance: MultiIndex
+        close = close.iloc[:, 0]
+    close = pd.to_numeric(close, errors="coerce").dropna()
+    if len(close) < 60:
+        raise ValueError(f"solo {len(close)} chiusure valide")
+    return close
+
+
+def analyze_all() -> tuple[list[dict], list[str]]:
+    results, failures = [], []
+    progress = st.progress(0)
+    for i, (name, ticker) in enumerate(etf_dict.items()):
+        try:
+            close = download_close(ticker)
+            result = analyze_close(close)
+            result.update(name=name, ticker=ticker, last_date=close.index[-1])
+            results.append(result)
+        except Exception as exc:  # mai nascondere un ETF mancante
+            failures.append(f"{ticker}: {exc}")
+        progress.progress((i + 1) / len(etf_dict))
+    results.sort(key=lambda r: r["prediction"], reverse=True)
+    return results, failures
+
+
 if st.button("📊 ANALIZZA TUTTO E CREA CLASSIFICA"):
-    risultati = []
-    barra_progresso = st.progress(0)
-    totale = len(etf_dict)
-
     with st.spinner("Analisi in corso..."):
-        for i, (nome_completo, ticker) in enumerate(etf_dict.items()):
-            try:
-                dati_raw = yf.download(ticker, period="1y", progress=False)
-                
-                if dati_raw.empty or len(dati_raw) < 50:
-                    barra_progresso.progress((i + 1) / totale)
-                    continue
+        risultati, fallimenti = analyze_all()
 
-                dati = dati_raw.copy()
-                
-                # Gestione per nuove versioni yfinance (MultiIndex)
-                if isinstance(dati.columns, pd.MultiIndex):
-                    close_col = dati["Close"].squeeze()
-                else:
-                    close_col = dati["Close"]
+    if fallimenti:
+        st.warning(
+            "⚠️ Classifica incompleta, questi ETF non sono stati analizzati:\n"
+            + "\n".join(f"- {f}" for f in fallimenti)
+        )
 
-                # Rendimento annuo reale
-                prezzo_inizio = float(close_col.iloc[0].item() if hasattr(close_col.iloc[0], 'item') else close_col.iloc[0])
-                prezzo_fine = float(close_col.iloc[-1].item() if hasattr(close_col.iloc[-1], 'item') else close_col.iloc[-1])
-                rendimento_annuo = ((prezzo_fine - prezzo_inizio) / prezzo_inizio) * 100
-
-                # Modello IA per previsione breve termine
-                dati["Rendimento"] = close_col.pct_change()
-                dati["R1"] = dati["Rendimento"].shift(1)
-                dati["R2"] = dati["Rendimento"].shift(2)
-                dati["R3"] = dati["Rendimento"].shift(3)
-                dati["R4"] = dati["Rendimento"].shift(4)
-                dati["Media5"] = close_col.rolling(5).mean()
-                dati["Media20"] = close_col.rolling(20).mean()
-                
-                dati.dropna(inplace=True)
-
-                if len(dati) < 10:
-                    barra_progresso.progress((i + 1) / totale)
-                    continue
-
-                X = dati[["R1", "R2", "R3", "R4", "Media5", "Media20"]].values
-                y = dati["Rendimento"].values
-                
-                modello = BayesianRidge()
-                modello.fit(X[:-1], y[1:])
-                previsione = float(modello.predict(X[-1].reshape(1, -1))[0])
-
-                risultati.append({
-                    "nome": nome_completo,
-                    "ticker": ticker,
-                    "rendimento_annuo": rendimento_annuo,
-                    "previsione": previsione
-                })
-
-            except Exception:
-                pass
-
-            barra_progresso.progress((i + 1) / totale)
-
-    if len(risultati) == 0:
+    if not risultati:
         st.error("Errore nel recupero dei dati. Riprova tra qualche secondo.")
     else:
-        risultati.sort(key=lambda x: x["previsione"], reverse=True)
-
         st.divider()
         st.subheader("🏆 CLASSIFICA ETF")
-        st.caption("Ordinata per previsione breve termine del modello IA")
+        st.caption(
+            "Ordinata per previsione di breve termine. Dati aggiornati al "
+            f"{max(r['last_date'] for r in risultati):%d/%m/%Y}."
+        )
 
         for r in risultati:
-            nome_lines = r["nome"].split("\n")
-            titolo = nome_lines[0]
-            dettagli = nome_lines[1] if len(nome_lines) > 1 else ""
-
-            rend = r["rendimento_annuo"]
-            prev = r["previsione"]
-
-            if prev > 0.002:
-                segnale = "🟢 Segnale positivo"
+            titolo, _, dettagli = r["name"].partition("\n")
+            if r["prediction"] > 0.002:
                 fn = st.success
-            elif prev > 0:
-                segnale = "🟡 Segnale debole"
+            elif r["prediction"] > 0:
                 fn = st.warning
             else:
-                segnale = "🔴 Segnale negativo"
                 fn = st.error
+            fn(
+                f"**{titolo}**\n\n{dettagli}\n\n"
+                f"📈 Rendimento ultimo anno: **{r['annual_return']:+.1f}%**\n\n"
+                f"🤖 {r['signal']}\n\n"
+                f"🧪 Backtest ({r['backtest_days']} giorni mai visti dal modello): "
+                f"direzione giusta nel **{r['backtest_accuracy']:.0%}** dei casi, "
+                f"contro {r['baseline_accuracy']:.0%} del riferimento banale"
+            )
 
-            fn(f"""**{titolo}**\n
-{dettagli}\n
-📈 Rendimento ultimo anno: **{rend:+.1f}%**\n
-🤖 {segnale}""")
-
-        # --- SEZIONE ETF PIÙ ACQUISTATO ---
         st.divider()
-        st.subheader("🏅 ETF più acquistato del momento")
-
-        e = ETF_PIU_ACQUISTATO
-        st.info(f"""**{e['nome']}**\n
-ISIN: {e['isin']} | Borsa: {e['borsa']}\n
-💰 Patrimonio gestito: {e['aum']}""")
-
-        st.markdown("**Perché è il più acquistato?**")
+        st.subheader("🏅 ETF in evidenza")
+        e = ETF_IN_EVIDENZA
+        st.info(
+            f"**{e['nome']}**\n\nISIN: {e['isin']} | Borsa: {e['borsa']}\n\n"
+            f"💰 Patrimonio gestito: {e['aum']}"
+        )
+        st.markdown("**Perché è interessante?**")
         for motivo in e["perche"]:
             st.markdown(f"- {motivo}")
 
